@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/OnTap_MangTruyenThongDiDong-v2.html" }
+  ]
+}
