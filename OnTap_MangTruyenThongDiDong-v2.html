@@ -578,19 +578,19 @@
       <h3 style="font-size:18px; font-weight:800;">⚡ Tạo đề thi thử</h3>
       <button class="btn btn-sm" onclick="closeExamModal()">✕</button>
     </div>
-    <p style="font-size:13.5px; color:var(--text-muted);">Mặc định bốc ngẫu nhiên 40 câu theo tỷ lệ <b>Chương 1: 30% (12 câu) • Chương 2: 30% (12 câu) • Chương 3: 20% (8 câu) • Chương 4: 20% (8 câu)</b>, không trùng lặp và chấm điểm thang 10. Câu đã làm đúng ở đề trước sẽ không ra lại cho đến khi đúng hết (lúc sắp hết, đề có thể ít câu hơn).</p>
+    <p style="font-size:13.5px; color:var(--text-muted);">Mặc định bốc ngẫu nhiên 40 câu theo tỷ lệ <b>Chương 1: 30% (12 câu) • Chương 2: 30% (12 câu) • Chương 3: 20% (8 câu) • Chương 4: 20% (8 câu)</b>, không trùng lặp và chấm điểm thang 10. Mỗi lựa chọn có tiến trình riêng: câu đã đúng không ra lại cho đến khi đúng hết, lượt cuối có thể ít câu hơn.</p>
 
     <div class="exam-setup-grid">
       <div class="setup-box">
         <label for="examMode">Cách bốc câu hỏi</label>
-        <select id="examMode" onchange="document.getElementById('examTime').value = this.value.startsWith('all') ? '0' : '45'">
+        <select id="examMode" onchange="document.getElementById('examTime').value = this.value.startsWith('all') ? '0' : '45'; renderExamProgress()">
           <option value="balanced">Tỷ lệ chuẩn 30–30–20–20 (C1:12 • C2:12 • C3:8 • C4:8)</option>
           <option value="pure">Ngẫu nhiên hoàn toàn trong 480 câu</option>
           <option value="unseen">Ưu tiên chưa làm / sai (giữ tỷ lệ 30–30–20–20)</option>
-          <option value="ch1">Chỉ Chương 1 (40/120 câu)</option>
-          <option value="ch2">Chỉ Chương 2 (40/180 câu)</option>
-          <option value="ch3">Chỉ Chương 3 (40/120 câu)</option>
-          <option value="ch4">Chỉ Chương 4 (40/60 câu)</option>
+          <option value="ch1">Chỉ Chương 1</option>
+          <option value="ch2">Chỉ Chương 2</option>
+          <option value="ch3">Chỉ Chương 3</option>
+          <option value="ch4">Chỉ Chương 4</option>
           <optgroup label="Kết hợp 2 chương (20 + 20 câu)">
             <option value="ch12">Chương 1 + 2</option>
             <option value="ch13">Chương 1 + 3</option>
@@ -600,12 +600,12 @@
             <option value="ch34">Chương 3 + 4</option>
           </optgroup>
           <optgroup label="2 chương — đầy đủ tất cả câu hỏi">
-            <option value="all12">Chương 1 + 2 (300 câu)</option>
-            <option value="all13">Chương 1 + 3 (240 câu)</option>
-            <option value="all14">Chương 1 + 4 (180 câu)</option>
-            <option value="all23">Chương 2 + 3 (300 câu)</option>
-            <option value="all24">Chương 2 + 4 (240 câu)</option>
-            <option value="all34">Chương 3 + 4 (180 câu)</option>
+            <option value="all12">Chương 1 + 2</option>
+            <option value="all13">Chương 1 + 3</option>
+            <option value="all14">Chương 1 + 4</option>
+            <option value="all23">Chương 2 + 3</option>
+            <option value="all24">Chương 2 + 4</option>
+            <option value="all34">Chương 3 + 4</option>
           </optgroup>
           <optgroup label="Kết hợp 3 chương (14 + 13 + 13 câu)">
             <option value="ch123">Chương 1 + 2 + 3</option>
@@ -625,6 +625,8 @@
         </select>
       </div>
     </div>
+
+    <div id="examProgress" style="margin-bottom:14px;"></div>
 
     <label style="display:flex; align-items:center; gap:8px; font-size:13.5px; margin-bottom:18px; cursor:pointer;">
       <input type="checkbox" id="examShuffleOpts" />
@@ -658,8 +660,8 @@ function defaultState() {
     lastIndex: {},
     // rounds[ch] = {no, idx, list, answers, done} — ôn theo đợt; done = các câu đã làm đúng
     rounds: {},
-    // examDone[uid] = true — câu đã đúng trong đề thi, không bốc lại cho đến khi đúng hết
-    examDone: {},
+    // examTracks[mode] = {done, turns} — mỗi lựa chọn tạo đề có tiến trình riêng; done = câu đã đúng
+    examTracks: {},
     // examHistory = [{date, modeLabel, score10, correct, total, durationSec, wrongUids}]
     examHistory: []
   };
@@ -845,7 +847,7 @@ function renderDashboard() {
           <button class="btn btn-danger-soft btn-sm" ${cWrongPool === 0 ? 'disabled' : ''} onclick="openWrongPage('${ch.id}')">
             🎯 Sửa câu sai (${cWrongPool})
           </button>
-          <button class="btn btn-sm" onclick="resetChapter(${ch.id})" ${cDone === 0 && cWrongPool === 0 && !state.rounds[ch.id] && !qs.some(q => state.examDone[q.uid]) ? 'disabled' : ''}>
+          <button class="btn btn-sm" onclick="resetChapter(${ch.id})" ${cDone === 0 && cWrongPool === 0 && !state.rounds[ch.id] && !qs.some(q => Object.values(state.examTracks).some(t => t.done[q.uid])) ? 'disabled' : ''}>
             🔄 Reset
           </button>
         </div>
@@ -1382,21 +1384,47 @@ function moveWrong(delta) {
 
 // ==================== RANDOM 40-QUESTION EXAM ====================
 function openExamModal() {
+  renderExamProgress();
   document.getElementById('examModal').classList.add('open');
 }
 function closeExamModal() {
   document.getElementById('examModal').classList.remove('open');
 }
 
-// Câu của các chương chs chưa làm đúng trong đề thi; đúng hết thì reset
-function examPool(chs) {
+// 'ch13' / 'all13' -> [1,3]; balanced, pure, unseen -> cả 4 chương
+function examChapters(mode) {
+  return (mode.match(/\d/g) || ['1', '2', '3', '4']).map(Number);
+}
+
+function examProgress(mode) {
+  const chs = examChapters(mode);
   const all = QUESTIONS.filter(q => chs.includes(q.ch));
-  const left = all.filter(q => !state.examDone[q.uid]);
-  if (left.length) return left;
-  all.forEach(q => delete state.examDone[q.uid]);
-  saveState();
-  showToast(`Đã đúng hết Chương ${chs.join(' + ')}, bắt đầu lại!`);
-  return all;
+  const track = state.examTracks[mode] || { done: {}, turns: 0 };
+  const done = all.filter(q => track.done[q.uid]).length;
+  return { all, done, total: all.length, turns: track.turns };
+}
+
+function examProgressHtml(mode) {
+  const { done, total, turns } = examProgress(mode);
+  const next = done === total
+    ? 'đã đúng hết, đề tiếp theo bắt đầu lại'
+    : `còn ${total - done} câu`;
+  return `
+    <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}">
+      <div class="progress-fill" style="width:${done / total * 100}%; background:var(--success)"></div>
+    </div>
+    <div style="font-size:13px; color:var(--text-muted); margin-top:4px;">Đã đúng <b>${done}/${total}</b> • Đã thi <b>${turns}</b> lượt • ${next}</div>`;
+}
+
+// Thanh tiến trình của lựa chọn đang chọn + số đã đúng ghi cạnh từng lựa chọn
+function renderExamProgress() {
+  const select = document.getElementById('examMode');
+  for (const o of select.options) {
+    o.dataset.label = o.dataset.label || o.textContent;
+    const { done, total } = examProgress(o.value);
+    o.textContent = `${o.dataset.label} — ${done}/${total}`;
+  }
+  document.getElementById('examProgress').innerHTML = examProgressHtml(select.value);
 }
 
 function startRandomExam() {
@@ -1405,55 +1433,52 @@ function startRandomExam() {
   const shuffleOpts = document.getElementById('examShuffleOpts').checked;
   closeExamModal();
 
-  let picked = [];
-  let modeLabel = '';
   const EXAM_TOTAL = 40;
-  // Phân bổ tỷ lệ theo yêu cầu: C1 30% (12c), C2 30% (12c), C3 20% (8c), C4 20% (8c)
-  const CHAPTER_QUOTA = {
-    1: Math.round(EXAM_TOTAL * 0.30), // 12 câu
-    2: Math.round(EXAM_TOTAL * 0.30), // 12 câu
-    3: Math.round(EXAM_TOTAL * 0.20), // 8 câu
-    4: Math.round(EXAM_TOTAL * 0.20)  // 8 câu
-  };
+  const chs = examChapters(mode);
+  const full = mode.startsWith('all');
 
+  const { all, done, total } = examProgress(mode);
+  if (done === total || !state.examTracks[mode]) {
+    state.examTracks[mode] = { done: {}, turns: 0 };
+    saveState();
+    if (done === total) showToast('Đã đúng hết, bắt đầu lại từ đầu!');
+  }
+  const left = all.filter(q => !state.examTracks[mode].done[q.uid]);
+
+  // Số câu ưu tiên lấy từ mỗi chương; chương không đủ thì bù bằng câu còn lại của chương khác
+  let quota = {};
+  let order = shuffleArray;
+  let modeLabel;
   if (mode === 'balanced') {
     modeLabel = 'Tỷ lệ 30-30-20-20 (12-12-8-8)';
-    for (let ch = 1; ch <= 4; ch++) {
-      const pool = shuffleArray(examPool([ch]));
-      picked.push(...pool.slice(0, CHAPTER_QUOTA[ch]));
-    }
-    picked = shuffleArray(picked);
+    quota = { 1: 12, 2: 12, 3: 8, 4: 8 };
   } else if (mode === 'pure') {
     modeLabel = 'Ngẫu nhiên 480 câu';
-    picked = shuffleArray(examPool([1, 2, 3, 4])).slice(0, EXAM_TOTAL);
   } else if (mode === 'unseen') {
     modeLabel = 'Ưu tiên chưa làm/sai (30-30-20-20)';
-    for (let ch = 1; ch <= 4; ch++) {
-      const chQs = examPool([ch]);
-      const priority = shuffleArray(chQs.filter(q => state.answers[q.uid] === undefined || state.wrongPool[q.uid]));
-      const rest = shuffleArray(chQs.filter(q => state.answers[q.uid] !== undefined && !state.wrongPool[q.uid]));
-      picked.push(...priority.concat(rest).slice(0, CHAPTER_QUOTA[ch]));
-    }
-    picked = shuffleArray(picked);
-  } else if (mode.startsWith('all')) {
-    const chs = [...mode.slice(3)].map(Number);
+    quota = { 1: 12, 2: 12, 3: 8, 4: 8 };
+    const isNew = q => state.answers[q.uid] === undefined || state.wrongPool[q.uid];
+    order = qs => shuffleArray(qs.filter(isNew)).concat(shuffleArray(qs.filter(q => !isNew(q))));
+  } else if (full) {
     modeLabel = `Đầy đủ Chương ${chs.join(' + ')}`;
-    picked = shuffleArray(examPool(chs));
   } else {
-    // 'ch2' -> [2], 'ch134' -> [1,3,4]; chia đều 40 câu, phần dư cho các chương đứng trước
-    const chs = [...mode.slice(2)].map(Number);
     modeLabel = chs.length > 1 ? `Chương ${chs.join(' + ')}` : `Riêng Chương ${chs[0]}`;
     chs.forEach((ch, i) => {
-      const quota = Math.floor(EXAM_TOTAL / chs.length) + (i < EXAM_TOTAL % chs.length ? 1 : 0);
-      picked.push(...shuffleArray(examPool([ch])).slice(0, quota));
+      quota[ch] = Math.floor(EXAM_TOTAL / chs.length) + (i < EXAM_TOTAL % chs.length ? 1 : 0);
     });
-    picked = shuffleArray(picked);
   }
+
+  const size = full ? left.length : EXAM_TOTAL;
+  let picked = [];
+  chs.forEach(ch => picked.push(...order(left.filter(q => q.ch === ch)).slice(0, quota[ch] || 0)));
+  picked.push(...order(left.filter(q => !picked.includes(q))).slice(0, size - picked.length));
+  picked = shuffleArray(picked);
 
   stopExamTimer();
   exam = {
     active: true,
     submitted: false,
+    mode,
     modeLabel,
     items: picked.map(q => ({
       uid: q.uid,
@@ -1621,13 +1646,14 @@ function submitExam(auto = false) {
     if (it.chosen === q.ans) {
       correct++;
       chBreakdown[q.ch][0]++;
-      state.examDone[it.uid] = true;
+      state.examTracks[exam.mode].done[it.uid] = true;
     } else {
       wrongUids.push(it.uid);
       state.wrongPool[it.uid] = true; // Auto-add missed exam questions to wrong pool
     }
   });
 
+  state.examTracks[exam.mode].turns++;
   const score10 = (correct / exam.items.length) * 10;
   const nowStr = new Date().toLocaleString('vi-VN');
   state.examHistory.unshift({
@@ -1684,6 +1710,7 @@ function renderExamResult(correct, score10, wrongUids, chBreakdown) {
         <div class="score-big" style="color:${score10 >= 8 ? 'var(--success)' : score10 >= 5 ? 'var(--warning)' : 'var(--danger)'}">${score10.toFixed(2)} / 10</div>
         <div style="font-size:16px; font-weight:700; margin:6px 0 12px;">Đúng ${correct} / ${exam.items.length} câu • Thời gian: ${formatTime(exam.elapsedSec)}</div>
         <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-bottom:18px;">${chChips}</div>
+        <div style="max-width:420px; margin:0 auto 18px;">${examProgressHtml(exam.mode)}</div>
         <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
           <button class="btn btn-purple" onclick="openExamModal()">🔄 Tạo đề mới</button>
           ${wrongUids.length ? `<button class="btn btn-danger" onclick='openWrongCustomFromExamResult(${JSON.stringify(wrongUids)})'>🎯 Làm lại ngay ${wrongUids.length} câu sai (Trang riêng)</button>` : ''}
@@ -1719,7 +1746,7 @@ function resetChapter(chId) {
   QUESTIONS.filter(q => q.ch === chId).forEach(q => {
     delete state.answers[q.uid];
     delete state.wrongPool[q.uid];
-    delete state.examDone[q.uid];
+    Object.values(state.examTracks).forEach(t => delete t.done[q.uid]);
   });
   state.lastIndex[String(chId)] = 0;
   delete state.rounds[chId];
@@ -1735,7 +1762,7 @@ function confirmResetCurrentChapter() {
   targets.forEach(q => {
     delete state.answers[q.uid];
     delete state.wrongPool[q.uid];
-    delete state.examDone[q.uid];
+    Object.values(state.examTracks).forEach(t => delete t.done[q.uid]);
   });
   state.lastIndex[String(prac.chapter)] = 0;
   if (prac.chapter === 0) state.rounds = {};
