@@ -586,6 +586,7 @@
         <select id="examMode" onchange="document.getElementById('examTime').value = this.value.startsWith('all') ? '0' : '45'; renderExamProgress()">
           <option value="balanced">Tỷ lệ chuẩn 30–30–20–20 (C1:12 • C2:12 • C3:8 • C4:8)</option>
           <option value="pure">Ngẫu nhiên hoàn toàn trong 480 câu</option>
+          <option value="all">Full 480 câu trong một đề (không chia lượt)</option>
           <option value="unseen">Ưu tiên chưa làm / sai (giữ tỷ lệ 30–30–20–20)</option>
           <option value="ch1">Chỉ Chương 1</option>
           <option value="ch2">Chỉ Chương 2</option>
@@ -1460,7 +1461,7 @@ function startRandomExam() {
     const isNew = q => state.answers[q.uid] === undefined || state.wrongPool[q.uid];
     order = qs => shuffleArray(qs.filter(isNew)).concat(shuffleArray(qs.filter(q => !isNew(q))));
   } else if (full) {
-    modeLabel = `Đầy đủ Chương ${chs.join(' + ')}`;
+    modeLabel = mode === 'all' ? 'Full 480 câu' : `Đầy đủ Chương ${chs.join(' + ')}`;
   } else {
     modeLabel = chs.length > 1 ? `Chương ${chs.join(' + ')}` : `Riêng Chương ${chs[0]}`;
     chs.forEach((ch, i) => {
