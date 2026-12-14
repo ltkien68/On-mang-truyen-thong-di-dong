@@ -442,7 +442,7 @@
         <div class="stat-sub">Bấm "Câu sai" để luyện riêng</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">Đề thi 40 câu đã làm</div>
+        <div class="stat-label">Đề thi thử đã làm</div>
         <div class="stat-value" style="color:var(--purple)" id="stExams">0</div>
         <div class="stat-sub" id="stBestExam">Điểm cao nhất: —</div>
       </div>
@@ -461,7 +461,7 @@
     <div class="chapter-grid" id="chapterGrid"></div>
 
     <div class="section-head" style="margin-top:28px;">
-      <h3>🏆 Lịch sử thi thử ngẫu nhiên (40 câu)</h3>
+      <h3>🏆 Lịch sử thi thử</h3>
       <button class="btn btn-sm btn-purple" onclick="openExamModal()">+ Tạo đề mới</button>
     </div>
     <div class="card">
@@ -575,7 +575,7 @@
 <div class="modal-backdrop" id="examModal">
   <div class="modal-box">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-      <h3 style="font-size:18px; font-weight:800;">⚡ Tạo đề thi thử ngẫu nhiên 40 câu</h3>
+      <h3 style="font-size:18px; font-weight:800;">⚡ Tạo đề thi thử</h3>
       <button class="btn btn-sm" onclick="closeExamModal()">✕</button>
     </div>
     <p style="font-size:13.5px; color:var(--text-muted);">Mặc định bốc ngẫu nhiên 40 câu theo tỷ lệ <b>Chương 1: 30% (12 câu) • Chương 2: 30% (12 câu) • Chương 3: 20% (8 câu) • Chương 4: 20% (8 câu)</b>, không trùng lặp và chấm điểm thang 10.</p>
@@ -583,7 +583,7 @@
     <div class="exam-setup-grid">
       <div class="setup-box">
         <label for="examMode">Cách bốc câu hỏi</label>
-        <select id="examMode">
+        <select id="examMode" onchange="document.getElementById('examTime').value = this.value.startsWith('all') ? '0' : '45'">
           <option value="balanced">Tỷ lệ chuẩn 30–30–20–20 (C1:12 • C2:12 • C3:8 • C4:8)</option>
           <option value="pure">Ngẫu nhiên hoàn toàn trong 480 câu</option>
           <option value="unseen">Ưu tiên chưa làm / sai (giữ tỷ lệ 30–30–20–20)</option>
@@ -598,6 +598,14 @@
             <option value="ch23">Chương 2 + 3</option>
             <option value="ch24">Chương 2 + 4</option>
             <option value="ch34">Chương 3 + 4</option>
+          </optgroup>
+          <optgroup label="2 chương — đầy đủ tất cả câu hỏi">
+            <option value="all12">Chương 1 + 2 (300 câu)</option>
+            <option value="all13">Chương 1 + 3 (240 câu)</option>
+            <option value="all14">Chương 1 + 4 (180 câu)</option>
+            <option value="all23">Chương 2 + 3 (300 câu)</option>
+            <option value="all24">Chương 2 + 4 (240 câu)</option>
+            <option value="all34">Chương 3 + 4 (180 câu)</option>
           </optgroup>
           <optgroup label="Kết hợp 3 chương (14 + 13 + 13 câu)">
             <option value="ch123">Chương 1 + 2 + 3</option>
@@ -625,7 +633,7 @@
 
     <div style="display:flex; justify-content:flex-end; gap:10px;">
       <button class="btn" onclick="closeExamModal()">Hủy</button>
-      <button class="btn btn-purple" onclick="startRandomExam()">🚀 Bắt đầu thi 40 câu</button>
+      <button class="btn btn-purple" onclick="startRandomExam()">🚀 Bắt đầu thi</button>
     </div>
   </div>
 </div>
@@ -756,7 +764,7 @@ function toggleTheme() {
 // ==================== DASHBOARD ====================
 function goHome() {
   if (currentView === 'exam' && exam.active && !exam.submitted) {
-    if (!confirm('Bạn đang làm đề thi 40 câu. Rời trang sẽ hủy bài thi đang dở. Tiếp tục?')) return;
+    if (!confirm('Bạn đang làm đề thi thử. Rời trang sẽ hủy bài thi đang dở. Tiếp tục?')) return;
     stopExamTimer();
     exam.active = false;
   }
@@ -1354,6 +1362,10 @@ function startRandomExam() {
       picked.push(...priority.concat(rest).slice(0, CHAPTER_QUOTA[ch]));
     }
     picked = shuffleArray(picked);
+  } else if (mode.startsWith('all')) {
+    const chs = [...mode.slice(3)].map(Number);
+    modeLabel = `Đầy đủ Chương ${chs.join(' + ')}`;
+    picked = shuffleArray(QUESTIONS.filter(q => chs.includes(q.ch)));
   } else {
     // 'ch2' -> [2], 'ch134' -> [1,3,4]; chia đều 40 câu, phần dư cho các chương đứng trước
     const chs = [...mode.slice(2)].map(Number);
@@ -1383,7 +1395,7 @@ function startRandomExam() {
     timerId: null
   };
 
-  document.getElementById('examHeaderTitle').textContent = `📝 Đề thi thử 40 câu — ${modeLabel}`;
+  document.getElementById('examHeaderTitle').textContent = `📝 Đề thi thử ${picked.length} câu — ${modeLabel}`;
   document.getElementById('btnSubmitExam').style.display = 'inline-flex';
   switchView('exam');
   startExamTimer();
@@ -1445,7 +1457,7 @@ function renderExam() {
   const q = Q_MAP[item.uid];
   const answeredCnt = exam.items.filter(it => it.chosen !== null).length;
   document.getElementById('examHeaderSub').innerHTML =
-    `Đã chọn <b>${answeredCnt}/40</b> câu • Đánh dấu xem lại: <b>${exam.items.filter(it => it.flagged).length}</b>`;
+    `Đã chọn <b>${answeredCnt}/${exam.items.length}</b> câu • Đánh dấu xem lại: <b>${exam.items.filter(it => it.flagged).length}</b>`;
 
   const optsHtml = item.optOrder.map((origIdx, dispIdx) => {
     const isSel = item.chosen === origIdx;
@@ -1470,7 +1482,7 @@ function renderExam() {
       <div>
         <div class="q-card">
           <div class="q-meta">
-            <div class="q-number">Câu ${exam.idx + 1} / 40</div>
+            <div class="q-number">Câu ${exam.idx + 1} / ${exam.items.length}</div>
             <div style="display:flex; gap:8px; align-items:center;">
               <span class="badge badge-primary">Chương ${q.ch}</span>
               <button class="btn btn-sm ${item.flagged ? 'btn-warning-soft' : ''}" onclick="toggleExamFlag()">
@@ -1482,14 +1494,14 @@ function renderExam() {
           <div class="options-list">${optsHtml}</div>
           <div class="q-nav">
             <button class="btn" onclick="moveExam(-1)" ${exam.idx === 0 ? 'disabled' : ''}>← Câu trước</button>
-            <button class="btn btn-success" onclick="submitExam()">✅ Nộp bài (${answeredCnt}/40)</button>
-            <button class="btn btn-primary" onclick="moveExam(1)" ${exam.idx === 39 ? 'disabled' : ''}>Câu tiếp →</button>
+            <button class="btn btn-success" onclick="submitExam()">✅ Nộp bài (${answeredCnt}/${exam.items.length})</button>
+            <button class="btn btn-primary" onclick="moveExam(1)" ${exam.idx === exam.items.length - 1 ? 'disabled' : ''}>Câu tiếp →</button>
           </div>
         </div>
       </div>
 
       <aside class="sidebar-card">
-        <div style="font-size:13.5px; font-weight:700; margin-bottom:10px;">Phiếu trả lời (40 câu)</div>
+        <div style="font-size:13.5px; font-weight:700; margin-bottom:10px;">Phiếu trả lời (${exam.items.length} câu)</div>
         <div class="palette-grid">${paletteHtml}</div>
         <div class="legend">
           <span><i class="dot" style="background:var(--surface-2); border:1px solid var(--border)"></i> Chưa chọn</span>
@@ -1562,7 +1574,7 @@ function submitExam(auto = false) {
 
 function renderExamResult(correct, score10, wrongUids, chBreakdown) {
   document.getElementById('examHeaderSub').innerHTML =
-    `Đã nộp bài • Kết quả: <b>${correct}/40</b> (${score10.toFixed(2)} điểm) • Thời gian làm: <b>${formatTime(exam.elapsedSec)}</b>`;
+    `Đã nộp bài • Kết quả: <b>${correct}/${exam.items.length}</b> (${score10.toFixed(2)} điểm) • Thời gian làm: <b>${formatTime(exam.elapsedSec)}</b>`;
 
   const chChips = [1,2,3,4].filter(c => chBreakdown[c][1] > 0).map(c => {
     const [ok, tot] = chBreakdown[c];
@@ -1596,19 +1608,19 @@ function renderExamResult(correct, score10, wrongUids, chBreakdown) {
       <div class="result-hero">
         <div style="font-size:13px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Điểm số bài thi thử</div>
         <div class="score-big" style="color:${score10 >= 8 ? 'var(--success)' : score10 >= 5 ? 'var(--warning)' : 'var(--danger)'}">${score10.toFixed(2)} / 10</div>
-        <div style="font-size:16px; font-weight:700; margin:6px 0 12px;">Đúng ${correct} / 40 câu • Thời gian: ${formatTime(exam.elapsedSec)}</div>
+        <div style="font-size:16px; font-weight:700; margin:6px 0 12px;">Đúng ${correct} / ${exam.items.length} câu • Thời gian: ${formatTime(exam.elapsedSec)}</div>
         <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-bottom:18px;">${chChips}</div>
         <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-          <button class="btn btn-purple" onclick="openExamModal()">🔄 Tạo đề ngẫu nhiên 40 câu mới</button>
+          <button class="btn btn-purple" onclick="openExamModal()">🔄 Tạo đề mới</button>
           ${wrongUids.length ? `<button class="btn btn-danger" onclick='openWrongCustomFromExamResult(${JSON.stringify(wrongUids)})'>🎯 Làm lại ngay ${wrongUids.length} câu sai (Trang riêng)</button>` : ''}
           <button class="btn" onclick="goHome()">🏠 Về trang chủ</button>
         </div>
       </div>
 
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; flex-wrap:wrap;">
-        <h3 style="font-size:16px; font-weight:800;">Chi tiết đáp án 40 câu</h3>
+        <h3 style="font-size:16px; font-weight:800;">Chi tiết đáp án ${exam.items.length} câu</h3>
         <div style="display:flex; gap:6px;">
-          <button class="pill active" onclick="filterExamReview('all', this)">Tất cả (40)</button>
+          <button class="pill active" onclick="filterExamReview('all', this)">Tất cả (${exam.items.length})</button>
           <button class="pill" onclick="filterExamReview('err', this)">Chỉ câu sai (${wrongUids.length})</button>
           <button class="pill" onclick="filterExamReview('ok', this)">Chỉ câu đúng (${correct})</button>
         </div>
