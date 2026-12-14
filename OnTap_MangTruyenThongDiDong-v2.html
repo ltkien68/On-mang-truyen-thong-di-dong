@@ -578,7 +578,7 @@
       <h3 style="font-size:18px; font-weight:800;">⚡ Tạo đề thi thử</h3>
       <button class="btn btn-sm" onclick="closeExamModal()">✕</button>
     </div>
-    <p style="font-size:13.5px; color:var(--text-muted);">Mặc định bốc ngẫu nhiên 40 câu theo tỷ lệ <b>Chương 1: 30% (12 câu) • Chương 2: 30% (12 câu) • Chương 3: 20% (8 câu) • Chương 4: 20% (8 câu)</b>, không trùng lặp và chấm điểm thang 10.</p>
+    <p style="font-size:13.5px; color:var(--text-muted);">Mặc định bốc ngẫu nhiên 40 câu theo tỷ lệ <b>Chương 1: 30% (12 câu) • Chương 2: 30% (12 câu) • Chương 3: 20% (8 câu) • Chương 4: 20% (8 câu)</b>, không trùng lặp và chấm điểm thang 10. Câu đã làm đúng ở đề trước sẽ không ra lại cho đến khi đúng hết (lúc sắp hết, đề có thể ít câu hơn).</p>
 
     <div class="exam-setup-grid">
       <div class="setup-box">
@@ -658,6 +658,8 @@ function defaultState() {
     lastIndex: {},
     // rounds[ch] = {no, idx, list, answers, done} — ôn theo đợt; done = các câu đã làm đúng
     rounds: {},
+    // examDone[uid] = true — câu đã đúng trong đề thi, không bốc lại cho đến khi đúng hết
+    examDone: {},
     // examHistory = [{date, modeLabel, score10, correct, total, durationSec, wrongUids}]
     examHistory: []
   };
@@ -843,7 +845,7 @@ function renderDashboard() {
           <button class="btn btn-danger-soft btn-sm" ${cWrongPool === 0 ? 'disabled' : ''} onclick="openWrongPage('${ch.id}')">
             🎯 Sửa câu sai (${cWrongPool})
           </button>
-          <button class="btn btn-sm" onclick="resetChapter(${ch.id})" ${cDone === 0 && cWrongPool === 0 && !state.rounds[ch.id] ? 'disabled' : ''}>
+          <button class="btn btn-sm" onclick="resetChapter(${ch.id})" ${cDone === 0 && cWrongPool === 0 && !state.rounds[ch.id] && !qs.some(q => state.examDone[q.uid]) ? 'disabled' : ''}>
             🔄 Reset
           </button>
         </div>
@@ -1386,6 +1388,17 @@ function closeExamModal() {
   document.getElementById('examModal').classList.remove('open');
 }
 
+// Câu của các chương chs chưa làm đúng trong đề thi; đúng hết thì reset
+function examPool(chs) {
+  const all = QUESTIONS.filter(q => chs.includes(q.ch));
+  const left = all.filter(q => !state.examDone[q.uid]);
+  if (left.length) return left;
+  all.forEach(q => delete state.examDone[q.uid]);
+  saveState();
+  showToast(`Đã đúng hết Chương ${chs.join(' + ')}, bắt đầu lại!`);
+  return all;
+}
+
 function startRandomExam() {
   const mode = document.getElementById('examMode').value;
   const mins = parseInt(document.getElementById('examTime').value, 10);
@@ -1406,17 +1419,17 @@ function startRandomExam() {
   if (mode === 'balanced') {
     modeLabel = 'Tỷ lệ 30-30-20-20 (12-12-8-8)';
     for (let ch = 1; ch <= 4; ch++) {
-      const pool = shuffleArray(QUESTIONS.filter(q => q.ch === ch));
+      const pool = shuffleArray(examPool([ch]));
       picked.push(...pool.slice(0, CHAPTER_QUOTA[ch]));
     }
     picked = shuffleArray(picked);
   } else if (mode === 'pure') {
     modeLabel = 'Ngẫu nhiên 480 câu';
-    picked = shuffleArray(QUESTIONS).slice(0, EXAM_TOTAL);
+    picked = shuffleArray(examPool([1, 2, 3, 4])).slice(0, EXAM_TOTAL);
   } else if (mode === 'unseen') {
     modeLabel = 'Ưu tiên chưa làm/sai (30-30-20-20)';
     for (let ch = 1; ch <= 4; ch++) {
-      const chQs = QUESTIONS.filter(q => q.ch === ch);
+      const chQs = examPool([ch]);
       const priority = shuffleArray(chQs.filter(q => state.answers[q.uid] === undefined || state.wrongPool[q.uid]));
       const rest = shuffleArray(chQs.filter(q => state.answers[q.uid] !== undefined && !state.wrongPool[q.uid]));
       picked.push(...priority.concat(rest).slice(0, CHAPTER_QUOTA[ch]));
@@ -1425,14 +1438,14 @@ function startRandomExam() {
   } else if (mode.startsWith('all')) {
     const chs = [...mode.slice(3)].map(Number);
     modeLabel = `Đầy đủ Chương ${chs.join(' + ')}`;
-    picked = shuffleArray(QUESTIONS.filter(q => chs.includes(q.ch)));
+    picked = shuffleArray(examPool(chs));
   } else {
     // 'ch2' -> [2], 'ch134' -> [1,3,4]; chia đều 40 câu, phần dư cho các chương đứng trước
     const chs = [...mode.slice(2)].map(Number);
     modeLabel = chs.length > 1 ? `Chương ${chs.join(' + ')}` : `Riêng Chương ${chs[0]}`;
     chs.forEach((ch, i) => {
       const quota = Math.floor(EXAM_TOTAL / chs.length) + (i < EXAM_TOTAL % chs.length ? 1 : 0);
-      picked.push(...shuffleArray(QUESTIONS.filter(q => q.ch === ch)).slice(0, quota));
+      picked.push(...shuffleArray(examPool([ch])).slice(0, quota));
     });
     picked = shuffleArray(picked);
   }
@@ -1608,6 +1621,7 @@ function submitExam(auto = false) {
     if (it.chosen === q.ans) {
       correct++;
       chBreakdown[q.ch][0]++;
+      state.examDone[it.uid] = true;
     } else {
       wrongUids.push(it.uid);
       state.wrongPool[it.uid] = true; // Auto-add missed exam questions to wrong pool
@@ -1705,6 +1719,7 @@ function resetChapter(chId) {
   QUESTIONS.filter(q => q.ch === chId).forEach(q => {
     delete state.answers[q.uid];
     delete state.wrongPool[q.uid];
+    delete state.examDone[q.uid];
   });
   state.lastIndex[String(chId)] = 0;
   delete state.rounds[chId];
@@ -1720,6 +1735,7 @@ function confirmResetCurrentChapter() {
   targets.forEach(q => {
     delete state.answers[q.uid];
     delete state.wrongPool[q.uid];
+    delete state.examDone[q.uid];
   });
   state.lastIndex[String(prac.chapter)] = 0;
   if (prac.chapter === 0) state.rounds = {};
